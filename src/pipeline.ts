@@ -1,3 +1,7 @@
+import { extractArticle } from "./extract";
+import { parseFeed } from "./parse";
+import { buildRss } from "./serialize";
+
 export type ArticleFetcher = (url: string) => Promise<Response | null>;
 
 export interface FattenOpts {
@@ -12,12 +16,67 @@ export interface FattenResult {
   failed: number;
 }
 
+const DEFAULT_MAX_ITEMS = 20;
+const DEFAULT_CONCURRENCY = 4;
+
+/**
+ * Parse a feed, fetch every item's article page, extract the full content,
+ * and re-serialize as RSS 2.0. Items whose article can't be fetched or
+ * extracted keep their original description — degradation, never data loss.
+ */
 export async function fattenFeed(
-  _feedXml: string,
-  _feedUrl: string,
-  _selfUrl: string,
-  _fetchArticle: ArticleFetcher,
-  _opts?: FattenOpts,
+  feedXml: string,
+  feedUrl: string,
+  selfUrl: string,
+  fetchArticle: ArticleFetcher,
+  opts?: FattenOpts,
 ): Promise<FattenResult> {
-  throw new Error("fattenFeed: not implemented");
+  const feed = parseFeed(feedXml);
+  const maxItems = opts?.maxItems ?? DEFAULT_MAX_ITEMS;
+  const concurrency = Math.max(1, opts?.concurrency ?? DEFAULT_CONCURRENCY);
+
+  feed.items = feed.items.slice(0, maxItems);
+
+  let fattened = 0;
+  let failed = 0;
+
+  for (let i = 0; i < feed.items.length; i += concurrency) {
+    const batch = feed.items.slice(i, i + concurrency);
+    await Promise.all(
+      batch.map(async (item) => {
+        if (!item.link) return; // nothing to fatten, keep as-is
+        let res: Response | null = null;
+        try {
+          res = await fetchArticle(item.link);
+        } catch {
+          res = null;
+        }
+        if (!res || !res.ok) {
+          failed++;
+          return;
+        }
+        try {
+          const art = await extractArticle(await res.text(), item.link);
+          if (art) {
+            item.descriptionHtml = art.html;
+            fattened++;
+          } else {
+            failed++;
+          }
+        } catch {
+          failed++;
+        }
+      }),
+    );
+  }
+
+  feed.comment =
+    `fatfeed: ${feed.items.length} items, ${fattened} fattened, ${failed} failed · source ${feedUrl}`;
+
+  return {
+    rss: buildRss(feed, selfUrl),
+    total: feed.items.length,
+    fattened,
+    failed,
+  };
 }
