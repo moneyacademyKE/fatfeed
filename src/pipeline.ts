@@ -72,7 +72,11 @@ export async function fattenFeed(
         }
         try {
           const art = await extractArticle(await res.text(), item.link);
-          if (art) {
+          // Replace only when the extraction carries more real text than
+          // what the feed already had — a 300-char stub must never evict
+          // a 300-char teaser.
+          const textLen = (s: string): number => s.replace(/<[^>]*>/g, "").trim().length;
+          if (art && textLen(art.html) > textLen(item.descriptionHtml ?? "")) {
             item.descriptionHtml = art.html;
             fattened++;
           } else {

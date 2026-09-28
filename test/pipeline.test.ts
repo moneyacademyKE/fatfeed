@@ -70,4 +70,25 @@ describe("fattenFeed", () => {
       fattenFeed("<html><body><p>just text</p></body></html>", "https://ex.com/x", "https://w.example/f", fetcher),
     ).rejects.toThrow(/not a feed/i);
   });
+
+  it("keeps the original teaser when extraction is not richer", async () => {
+    // >250 text chars so extraction SUCCEEDS, but shorter than the teaser.
+    const STUB_HTML = `<!doctype html><html><body>
+<article><p>${"Padded article body text, enough to pass the extractor. ".repeat(6)}</p></article>
+</body></html>`;
+    const teaser =
+      ("A teaser deliberately much longer than the extracted article body, so the " +
+        "richness guard must keep it rather than evict it for something worse. ").repeat(3);
+    const stubFeed = FEED.replace("teaser one", teaser);
+    const fetcher: ArticleFetcher = async (url) => {
+      if (url === "https://ex.com/one") {
+        return new Response(STUB_HTML, { headers: { "content-type": "text/html" } });
+      }
+      return null;
+    };
+    const res = await fattenFeed(stubFeed, "https://ex.com/feed", "https://w.example/f", fetcher, { maxItems: 10 });
+    expect(res.fattened).toBe(0);
+    expect(res.rss).toContain("A teaser deliberately much longer");
+    expect(res.rss).not.toContain("Padded article body text");
+  });
 });
