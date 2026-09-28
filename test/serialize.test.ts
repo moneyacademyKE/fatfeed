@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRss, escapeXml } from "../src/serialize";
+import { buildRss, escapeXml, plainExcerpt } from "../src/serialize";
 import type { Feed } from "../src/parse";
 
 const FEED: Feed = {
@@ -50,8 +50,56 @@ describe("buildRss", () => {
     expect(xml).toContain("<guid isPermaLink=\"false\">urn:first</guid>");
     expect(xml).toContain("<dc:creator>Ann Author</dc:creator>");
     expect(xml).toContain("<category>tech</category>");
+    expect(xml).toContain("<category>rss</category>");
     expect(xml).toMatch(/<pubDate>[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4}/);
     expect(xml).toContain("<content:encoded>");
     expect(xml).toContain("&lt;p&gt;The &lt;strong&gt;full&lt;/strong&gt; body &amp; more.&lt;/p&gt;");
+  });
+
+  it("emits a plain-text <description> excerpt alongside content:encoded", () => {
+    expect(xml).toContain("<description>The full body &amp; more.</description>");
+    // description comes before content:encoded so naive readers see it first
+    const descAt = xml.indexOf("<description>");
+    const encAt = xml.indexOf("<content:encoded>");
+    expect(descAt).toBeGreaterThan(-1);
+    expect(descAt).toBeLessThan(encAt);
+  });
+});
+
+describe("plainExcerpt", () => {
+  it("strips tags, decodes entities, collapses whitespace", () => {
+    expect(plainExcerpt("<p>Hello  <strong>there</strong> &amp; welcome</p>\n\n<p>friends</p>")).toBe(
+      "Hello there & welcome friends",
+    );
+  });
+
+  it("decodes numeric entities", () => {
+    expect(plainExcerpt("caf&#233; &#39;quotes&#39;")).toBe("café 'quotes'");
+  });
+
+  it("truncates long bodies at a word boundary with an ellipsis", () => {
+    const long = Array.from({ length: 100 }, (_, i) => `word${i}`).join(" ");
+    const out = plainExcerpt(long, 40);
+    expect(out.length).toBeLessThanOrEqual(42);
+    expect(out.endsWith("…")).toBe(true);
+    expect(out).not.toMatch(/….*\S/); // nothing after the ellipsis
+    expect(out.startsWith("word0")).toBe(true);
+  });
+
+  it("passes short bodies through untouched", () => {
+    expect(plainExcerpt("short and sweet", 40)).toBe("short and sweet");
+  });
+});
+
+describe("buildRss — items without any body", () => {
+  it("emits no description and no content:encoded when descriptionHtml is absent", () => {
+    const bare = buildRss(
+      { ...FEED, items: [{ title: "Bare", link: "https://example.com/bare", categories: [] }] },
+      "https://worker.example/feed?url=x",
+    );
+    const item = bare.slice(bare.indexOf("<item>"));
+    expect(item).toContain("<title>Bare</title>");
+    expect(item).not.toContain("<description>");
+    expect(item).not.toContain("<content:encoded>");
   });
 });

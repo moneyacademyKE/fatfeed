@@ -21,6 +21,43 @@ const pubDate = (raw: string | undefined): string | undefined => {
   return isNaN(d.getTime()) ? raw : d.toUTCString();
 };
 
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  mdash: "—",
+  ndash: "–",
+  hellip: "…",
+};
+
+const decodeEntity = (match: string, body: string): string => {
+  if (body[0] === "#" || body.slice(0, 2).toLowerCase() === "#x") {
+    const code = body[0] === "#" ? Number.parseInt(body.slice(1), 10) : Number.parseInt(body.slice(2), 16);
+    return Number.isFinite(code) ? String.fromCodePoint(code) : match;
+  }
+  return NAMED_ENTITIES[body.toLowerCase()] ?? match;
+};
+
+/**
+ * Plain-text excerpt of an HTML body, for the item <description> element.
+ * Naive readers and Telegram bots render description only; shipping it
+ * alongside content:encoded is the full-text-feed convention morss used.
+ */
+export function plainExcerpt(html: string, max = 500): string {
+  const text = html
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/g, decodeEntity)
+    .replace(/\s+/g, " ")
+    .trim();
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const lastSpace = cut.lastIndexOf(" ");
+  return (lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd() + "…";
+}
+
 export function buildRss(feed: Feed, selfUrl: string): string {
   const out: string[] = [];
   out.push('<?xml version="1.0" encoding="UTF-8"?>');
@@ -51,6 +88,8 @@ export function buildRss(feed: Feed, selfUrl: string): string {
     if (item.author) out.push(`<dc:creator>${escapeXml(item.author)}</dc:creator>`);
     for (const c of item.categories) out.push(`<category>${escapeXml(c)}</category>`);
     if (item.descriptionHtml) {
+      const excerpt = plainExcerpt(item.descriptionHtml);
+      if (excerpt) out.push(`<description>${escapeXml(excerpt)}</description>`);
       out.push(`<content:encoded>${escapeXml(item.descriptionHtml)}</content:encoded>`);
     }
     out.push("</item>");
