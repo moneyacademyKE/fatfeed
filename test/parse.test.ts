@@ -71,7 +71,10 @@ describe("parseFeed", () => {
     expect(Array.isArray(feed.items)).toBe(true);
     expect(feed.items).toHaveLength(1);
     expect(feed.items[0].title).toBe("Only");
-    expect(one.items).toHaveLength(2);
+    // the mangled variant collapses to one item and must still parse to an array
+    const oneFeed = parseFeed(one);
+    expect(Array.isArray(oneFeed.items)).toBe(true);
+    expect(oneFeed.items).toHaveLength(1);
   });
 
   it("parses Atom: alternate link, author name, summary as body", () => {
