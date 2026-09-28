@@ -11,8 +11,11 @@ summary. Never data loss.
 
 ## Usage
 
+Two spellings, same result — use whichever your RSS reader likes:
+
 ```
-GET /feed?url=<feed-or-page-url>
+GET /feed?url=<feed-or-page-url>        # query form
+GET /feed/<full-feed-or-page-url>       # path form (morss-style)
 ```
 
 Examples — point your reader at:
@@ -20,16 +23,26 @@ Examples — point your reader at:
 ```
 https://your-worker.your-name.workers.dev/feed?url=https%3A%2F%2Fhnrss.org%2Ffrontpage
 
-https://your-worker.your-name.workers.dev/feed?url=https%3A%2F%2Fkenyamoja.com%2Fbusiness
+https://your-worker.your-name.workers.dev/feed/https://kenyamoja.com/business
 ```
+
+The path form is the subscription-proof one: readers re-normalize and
+re-encode nested query params when you add a feed, which used to produce a
+JSON 400 where RSS should be. The worker now decodes over-encoded params
+(any number of rounds), every spelling shares one canonical cache entry, and
+an upstream hiccup serves the last good copy (kept 24h) instead of an error
+— a reader must never see JSON where RSS should be.
 
 - Input: RSS 2.0, Atom, RDF feed — or an HTML listing page (no feed needed:
   fatfeed synthesizes one from the page's items, then fattens each).
-- Output: RSS 2.0 with `content:encoded`.
+- Output: RSS 2.0 — full article HTML in `content:encoded`, plus a
+  plain-text `<description>` excerpt of the same body so naive readers and
+  bots that only render description work too.
 - `GET /` — human-friendly landing page.
 - `GET /health` — health probe.
 - Response headers tell you what happened:
-  `x-fatfeed-items`, `x-fatfeed-fattened`, `x-fatfeed-failed`, `x-fatfeed-cache`.
+  `x-fatfeed-items`, `x-fatfeed-fattened`, `x-fatfeed-failed`,
+  `x-fatfeed-cache` (`HIT` / `MISS` / `STALE`).
 
 ## Deploy your own (2 minutes)
 
@@ -84,7 +97,7 @@ HTML page ─▶ page2feed ─────┴───────────�
 
 ```sh
 bun install
-bun run test        # 31 specs, runs in workerd via @cloudflare/vitest-plugin
+bun run test        # 53 specs, runs in workerd via @cloudflare/vitest-plugin
 bunx tsc --noEmit   # strict types
 bun run dev         # wrangler dev on :8787
 ```
