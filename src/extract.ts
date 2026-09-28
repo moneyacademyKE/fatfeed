@@ -171,7 +171,14 @@ export async function extractArticle(
         }
       }
       stack.push(f);
-      if (el.onEndTag) el.onEndTag(() => popFrame(f));
+      try {
+        el.onEndTag(() => popFrame(f));
+      } catch {
+        // lol-html throws here for elements with no end-tag event ever
+        // coming (self-closing SVG/MathML like <path/>). Pop now: they
+        // have no children, so the frame is empty anyway.
+        popFrame(f);
+      }
     },
     text(t: Text): void {
       const f = top();
