@@ -1,8 +1,9 @@
 # fatfeed 🦀
 
-**Full-text RSS proxy.** Give it any RSS/Atom feed, get back the same feed with
-every item fattened to the full article — extracted straight from the linked
-page. Born the morning [morss.it](https://morss.it) died.
+**Full-text RSS proxy.** Give it any RSS/Atom feed — or an HTML news page that
+has no feed at all — and get back RSS with every item fattened to the full
+article, extracted straight from the linked page. Born the morning
+[morss.it](https://morss.it) died.
 
 Runs on Cloudflare Workers (free tier is plenty), edge-caches aggressively,
 and degrades gracefully: an item that can't be extracted keeps its original
@@ -11,16 +12,20 @@ summary. Never data loss.
 ## Usage
 
 ```
-GET /feed?url=<feed-url>
+GET /feed?url=<feed-or-page-url>
 ```
 
-Example — point your reader at:
+Examples — point your reader at:
 
 ```
 https://your-worker.your-name.workers.dev/feed?url=https%3A%2F%2Fhnrss.org%2Ffrontpage
+
+https://your-worker.your-name.workers.dev/feed?url=https%3A%2F%2Fkenyamoja.com%2Fbusiness
 ```
 
-- Input: RSS 2.0, Atom, or RDF feed. Output: RSS 2.0 with `content:encoded`.
+- Input: RSS 2.0, Atom, RDF feed — or an HTML listing page (no feed needed:
+  fatfeed synthesizes one from the page's items, then fattens each).
+- Output: RSS 2.0 with `content:encoded`.
 - `GET /` — human-friendly landing page.
 - `GET /health` — health probe.
 - Response headers tell you what happened:
@@ -39,10 +44,13 @@ That's it. No config, no keys, no database. Point it at any feed.
 
 ## How it works
 
-One Worker, four small modules, plain data between them:
+One Worker, five small modules, plain data between them:
 
 ```
 feed XML ─▶ parse ─▶ [Feed, FeedItem] ─▶ pipeline ─▶ buildRss ─▶ RSS 2.0
+                            │                 ▲
+                            │                 ┆ fallback
+HTML page ─▶ page2feed ─────┴─────────────────┘
                                  │
                                  ▼
                         fetch article page
@@ -55,13 +63,20 @@ feed XML ─▶ parse ─▶ [Feed, FeedItem] ─▶ pipeline ─▶ buildRss �
 
 - **parse** — fast-xml-parser → a plain `Feed`/`FeedItem` model. No classes, no
   streams, just data.
+- **page2feed** — when the source isn't a feed, one `HTMLRewriter` pass over
+  `*` turns an HTML listing page (news-item/story/card class patterns) into the
+  same `Feed` model: title anchors, authors, dates, teasers. The innermost
+  container wins, so list wrappers never swallow their children. kenyamoja.com,
+  which publishes no feed at all, becomes one.
 - **extract** — a single-pass `HTMLRewriter` handler on `*` keeps a frame
   stack; text is attributed to its direct parent so sidebars/nav/footer never
   leak into the article. Candidates are scored (semantic tiers first, then
   class-name hints), the winner's buffer is the output. Links and images are
   absolutized; `og:title`/`og:image` are captured.
 - **pipeline** — batched concurrency (4 at a time, 20 items by default),
-  injectable fetcher so tests never touch the network. Fallback beats failure.
+  injectable fetcher so tests never touch the network. Extraction only
+  replaces an item body when it carries more real text than the original.
+  Fallback beats failure.
 - **cache** — `caches.default`, 15-minute TTL. Cold fetch of a 20-item feed:
   ~5–16s. Warm: ~17ms.
 
@@ -69,15 +84,16 @@ feed XML ─▶ parse ─▶ [Feed, FeedItem] ─▶ pipeline ─▶ buildRss �
 
 ```sh
 bun install
-bun run test        # 20 specs, runs in workerd via @cloudflare/vitest-plugin
+bun run test        # 31 specs, runs in workerd via @cloudflare/vitest-plugin
 bunx tsc --noEmit   # strict types
 bun run dev         # wrangler dev on :8787
 ```
 
-The test suite includes a real 294KB Cloudflare-blog page as a regression
-fixture — see `test/fixtures/`. It exists because lol-html's `onEndTag` throws
-on self-closing SVG elements, a bug that silently killed extraction on an
-entire class of real pages until live-fire testing caught it.
+The test suite includes real-world regression fixtures — a 294KB
+Cloudflare-blog page (lol-html's `onEndTag` throws on self-closing SVG
+elements, which silently killed extraction on a whole class of real pages
+until live-fire testing caught it) and a captured kenyamoja.com listing page
+(50 items, the HTML-page→feed path).
 
 ## Limits (Cloudflare free tier)
 

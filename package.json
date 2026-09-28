@@ -1,6 +1,6 @@
 {
   "name": "fatfeed",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Self-hostable full-text RSS proxy. Give it any RSS/Atom feed, get back the same feed with every item fattened with the full article. Born the morning morss.it died.",
   "type": "module",
   "private": true,

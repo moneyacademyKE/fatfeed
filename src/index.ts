@@ -10,17 +10,20 @@ const LANDING = `<!doctype html>
 <style>body{font:16px/1.6 system-ui,sans-serif;max-width:42rem;margin:3rem auto;padding:0 1rem;color:#111}code{background:#f3f3f3;padding:.15rem .35rem;border-radius:.3rem}h1{margin-bottom:.2rem}a{color:#0366d6}</style>
 </head><body>
 <h1>fatfeed 🦀</h1>
-<p>Give it any RSS/Atom feed, get back the same feed with every item's content
-replaced by the <strong>full article text</strong>, extracted from the linked page.
+<p>Give it any RSS/Atom feed — or an HTML news page that has no feed at all —
+and get back the same feed with every item's content replaced by the
+<strong>full article text</strong>, extracted from the linked page.
 An open, self-hostable replacement for morss.it.</p>
 <h2>Usage</h2>
-<p><code>GET /feed?url=&lt;feed-url&gt;</code></p>
+<p><code>GET /feed?url=&lt;feed-or-page-url&gt;</code></p>
 <p>Example:<br>
-<code>https://your-worker.example/feed?url=https%3A%2F%2Fhnrss.org%2Ffrontpage</code></p>
+<code>https://your-worker.example/feed?url=https%3A%2F%2Fhnrss.org%2Ffrontpage</code><br>
+<code>https://your-worker.example/feed?url=https%3A%2F%2Fkenyamoja.com%2Fbusiness</code></p>
 <h2>Notes</h2>
 <ul>
 <li>Output is RSS 2.0 with <code>content:encoded</code> bodies.</li>
 <li>Feeds and articles are cached at the edge for 15 minutes.</li>
+<li>HTML listing pages without a feed are turned into one, then fattened.</li>
 <li>Items that can't be extracted keep their original summary — no data loss.</li>
 <li><code>GET /health</code> for a health probe.</li>
 </ul>
@@ -90,7 +93,7 @@ export default {
           headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600" },
         });
       case "/health":
-        return json({ ok: true, service: "fatfeed", version: "0.1.0" });
+        return json({ ok: true, service: "fatfeed", version: "0.2.0" });
       case "/feed":
         return handleFeed(request, ctx);
       default:

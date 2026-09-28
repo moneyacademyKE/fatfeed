@@ -1,5 +1,5 @@
 export const USER_AGENT =
-  "fatfeed/0.1 (+https://github.com/moneyacademyKE/fatfeed)";
+  "fatfeed/0.2 (+https://github.com/moneyacademyKE/fatfeed)";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_FEED_BYTES = 5_000_000;
