@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import { buildRss, escapeXml } from "../src/serialize";
+import type { Feed } from "../src/parse";
+
+const FEED: Feed = {
+  title: "Example <Blog>",
+  link: "https://example.com",
+  description: "Words & things",
+  items: [
+    {
+      title: "First & Post",
+      link: "https://example.com/first",
+      guid: "urn:first",
+      published: "2026-09-27T10:00:00Z",
+      author: "Ann Author",
+      categories: ["tech", "rss"],
+      descriptionHtml: "<p>The <strong>full</strong> body & more.</p>",
+    },
+  ],
+};
+
+describe("escapeXml", () => {
+  it("escapes the five XML specials", () => {
+    expect(escapeXml(`a & <b> "c" 'd'`)).toBe(`a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;`);
+  });
+  it("leaves plain text untouched", () => {
+    expect(escapeXml("hello world 123")).toBe("hello world 123");
+  });
+});
+
+describe("buildRss", () => {
+  const xml = buildRss(FEED, "https://worker.example/feed?url=x");
+
+  it("emits an RSS 2.0 envelope with content namespace", () => {
+    expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
+    expect(xml).toContain('<rss version="2.0"');
+    expect(xml).toContain('xmlns:content="http://purl.org/rss/1.0/modules/content/"');
+  });
+
+  it("emits channel metadata and a self link", () => {
+    expect(xml).toContain("<title>Example &lt;Blog&gt;</title>");
+    expect(xml).toContain("<link>https://example.com</link>");
+    expect(xml).toContain("<atom:link");
+    expect(xml).toContain('href="https://worker.example/feed?url=x"');
+  });
+
+  it("emits items with escaped content:encoded, creator, categories, RFC-ish date", () => {
+    expect(xml).toContain("<item>");
+    expect(xml).toContain("<title>First &amp; Post</title>");
+    expect(xml).toContain("<guid isPermaLink=\"false\">urn:first</guid>");
+    expect(xml).toContain("<dc:creator>Ann Author</dc:creator>");
+    expect(xml).toContain("<category>tech</category>");
+    expect(xml).toMatch(/<pubDate>[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4}/);
+    expect(xml).toContain("<content:encoded>");
+    expect(xml).toContain("&lt;p&gt;The &lt;strong&gt;full&lt;/strong&gt; body &amp; more.&lt;/p&gt;");
+  });
+});
