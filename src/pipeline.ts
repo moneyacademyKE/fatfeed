@@ -1,5 +1,7 @@
 import { extractArticle } from "./extract";
 import { parseFeed } from "./parse";
+import type { Feed } from "./parse";
+import { pageToFeed } from "./page2feed";
 import { buildRss } from "./serialize";
 
 export type ArticleFetcher = (url: string) => Promise<Response | null>;
@@ -20,18 +22,31 @@ const DEFAULT_MAX_ITEMS = 20;
 const DEFAULT_CONCURRENCY = 4;
 
 /**
- * Parse a feed, fetch every item's article page, extract the full content,
- * and re-serialize as RSS 2.0. Items whose article can't be fetched or
- * extracted keep their original description — degradation, never data loss.
+ * Parse a feed (or, when the source turns out to be an HTML listing page,
+ * synthesize one from it — morss parity), fetch every item's article page,
+ * extract the full content, and re-serialize as RSS 2.0. Items whose article
+ * can't be fetched or extracted keep their original description —
+ * degradation, never data loss.
  */
 export async function fattenFeed(
-  feedXml: string,
+  source: string,
   feedUrl: string,
   selfUrl: string,
   fetchArticle: ArticleFetcher,
   opts?: FattenOpts,
 ): Promise<FattenResult> {
-  const feed = parseFeed(feedXml);
+  let feed: Feed;
+  try {
+    feed = parseFeed(source);
+  } catch (err) {
+    // Not RSS/Atom/RDF — try it as an HTML listing page.
+    feed = await pageToFeed(source, feedUrl);
+    if (feed.items.length === 0) {
+      throw new Error(
+        `not a feed, and no listing items found on the page (${(err as Error).message})`,
+      );
+    }
+  }
   const maxItems = opts?.maxItems ?? DEFAULT_MAX_ITEMS;
   const concurrency = Math.max(1, opts?.concurrency ?? DEFAULT_CONCURRENCY);
 

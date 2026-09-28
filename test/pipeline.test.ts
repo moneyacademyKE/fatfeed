@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fattenFeed } from "../src/pipeline";
 import type { ArticleFetcher } from "../src/pipeline";
+import kenyamoja from "./fixtures/kenyamoja.html?raw";
 
 const FEED = `<?xml version="1.0"?>
 <rss version="2.0"><channel>
@@ -52,5 +53,21 @@ describe("fattenFeed", () => {
     const res = await fattenFeed(noLink, "https://ex.com/feed", "https://w.example/f", fetcher, { maxItems: 10 });
     expect(res.fattened).toBe(0);
     expect(res.rss).toContain("teaser two");
+  });
+
+  it("treats HTML listing pages as feeds (morss parity)", async () => {
+    const fetcher: ArticleFetcher = async () => null; // offline: teasers survive
+    const res = await fattenFeed(kenyamoja, "https://kenyamoja.com/business", "https://w.example/f", fetcher, { maxItems: 5 });
+    expect(res.total).toBe(5);
+    expect(res.rss).toContain("Business | KenyaMOJA.com");
+    expect(res.rss).toContain("NDOC Steps Up Flood Response");
+    expect(res.rss).toContain("Kenya is stepping up preparations");
+  });
+
+  it("rejects a source that is neither feed nor listing page", async () => {
+    const fetcher: ArticleFetcher = async () => null;
+    await expect(
+      fattenFeed("<html><body><p>just text</p></body></html>", "https://ex.com/x", "https://w.example/f", fetcher),
+    ).rejects.toThrow(/not a feed/i);
   });
 });
