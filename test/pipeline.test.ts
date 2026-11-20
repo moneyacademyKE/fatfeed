@@ -37,6 +37,18 @@ describe("fattenFeed", () => {
     expect(res.rss).toContain("<!-- fatfeed:");
   });
 
+  it("uses a conservative default item cap", async () => {
+    const links = Array.from({ length: 15 }, (_, i) => `<item><title>${i}</title><link>https://ex.com/${i}</link></item>`).join("");
+    const seen: string[] = [];
+    const fetcher = async (url: string) => {
+      seen.push(url);
+      return new Response(`<html><body><article>${url} full text</article></body></html>`);
+    };
+    const res = await fattenFeed(`<rss><channel>${links}</channel></rss>`, "https://ex.com/feed", "https://w.example/f", fetcher);
+    expect(res.total).toBe(12);
+    expect(seen).toHaveLength(12);
+  });
+
   it("honors maxItems", async () => {
     const fetcher: ArticleFetcher = async () => new Response(ARTICLE_HTML, { headers: { "content-type": "text/html" } });
     const res = await fattenFeed(FEED, "https://ex.com/feed", "https://w.example/f", fetcher, { maxItems: 1 });

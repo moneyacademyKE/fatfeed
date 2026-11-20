@@ -18,7 +18,9 @@ export interface FattenResult {
   failed: number;
 }
 
-const DEFAULT_MAX_ITEMS = 20;
+// Keep one request bounded: each item can consume one upstream fetch.
+// Twelve preserves a useful digest while cutting worst-case fan-out by 40%.
+const DEFAULT_MAX_ITEMS = 12;
 const DEFAULT_CONCURRENCY = 4;
 
 /**
